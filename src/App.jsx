@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import * as React from 'react';
 import { 
   S3Client, 
   ListObjectsV2Command, 
@@ -6,7 +6,10 @@ import {
   GetObjectCommand, 
   DeleteObjectCommand 
 } from '@aws-sdk/client-s3';
-import { Cloud, Folder, File, Upload, ArrowLeft, Download, Trash2, ChevronRight, AlertCircle, CheckCircle, LogOut } from 'lucide-react';
+import { Cloud, Folder, File, Upload, ArrowLeft, Download, Trash2, ChevronRight, AlertCircle, LogOut, Info, Copy, Check } from 'lucide-react';
+
+// Destructure hooks from the React namespace to ensure availability
+const { useState, useEffect, useRef } = React;
 
 const App = () => {
   const [credentials, setCredentials] = useState(null);
@@ -51,7 +54,22 @@ const LoginForm = ({ onConnect }) => {
     accessKeyId: '',
     secretAccessKey: ''
   });
-  const [showCorsHelp, setShowCorsHelp] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const corsConfig = `[
+    {
+        "AllowedHeaders": ["*"],
+        "AllowedMethods": ["GET", "PUT", "POST", "DELETE", "HEAD"],
+        "AllowedOrigins": ["*"],
+        "ExposeHeaders": []
+    }
+]`;
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(corsConfig);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -61,97 +79,116 @@ const LoginForm = ({ onConnect }) => {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen p-4">
-      <div className="w-full max-w-md bg-white rounded-xl shadow-xl overflow-hidden">
-        <div className="bg-indigo-600 p-6 text-center">
-          <div className="mx-auto bg-white/20 w-16 h-16 rounded-full flex items-center justify-center mb-4 backdrop-blur-sm">
-            <Cloud className="text-white w-8 h-8" />
+    <div className="min-h-screen p-4 md:p-8 flex items-center justify-center bg-slate-100">
+      <div className="w-full max-w-5xl bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col md:flex-row">
+        
+        {/* Left Side: Instructions */}
+        <div className="w-full md:w-1/2 bg-indigo-600 p-8 text-white flex flex-col justify-center">
+          <div className="mb-6">
+            <div className="bg-white/20 w-12 h-12 rounded-xl flex items-center justify-center mb-4 backdrop-blur-sm">
+              <Info className="text-white w-6 h-6" />
+            </div>
+            <h2 className="text-2xl font-bold mb-2">Before You Connect</h2>
+            <p className="text-indigo-100 text-sm leading-relaxed">
+              This tool runs entirely in your browser. For it to access your S3 bucket, you <strong>must</strong> configure Cross-Origin Resource Sharing (CORS) in AWS.
+            </p>
           </div>
-          <h1 className="text-2xl font-bold text-white">S3 File Manager</h1>
-          <p className="text-indigo-100 text-sm mt-1">Secure Client-Side Connection</p>
+
+          <div className="bg-indigo-700/50 rounded-xl p-6 border border-indigo-500/30">
+            <h3 className="font-semibold text-sm mb-3 uppercase tracking-wider text-indigo-200">Configuration Steps</h3>
+            <ol className="list-decimal pl-4 space-y-3 text-sm text-indigo-50">
+              <li>Log in to your <strong>AWS Console</strong>.</li>
+              <li>Navigate to <strong>S3</strong> and open your bucket.</li>
+              <li>Go to the <strong>Permissions</strong> tab.</li>
+              <li>Scroll down to <strong>Cross-origin resource sharing (CORS)</strong>.</li>
+              <li>Click <strong>Edit</strong> and paste this JSON:</li>
+            </ol>
+
+            <div className="relative mt-4 group">
+              <pre className="bg-indigo-900/80 p-3 rounded-lg text-xs font-mono text-indigo-100 overflow-x-auto border border-indigo-500/50">
+                {corsConfig}
+              </pre>
+              <button 
+                onClick={handleCopy}
+                className="absolute top-2 right-2 p-1.5 bg-white/10 hover:bg-white/20 rounded text-white transition-all opacity-0 group-hover:opacity-100 focus:opacity-100"
+                title="Copy to clipboard"
+              >
+                {copied ? <Check size={14} /> : <Copy size={14} />}
+              </button>
+            </div>
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-8 space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Bucket Name</label>
-            <input
-              type="text"
-              required
-              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
-              placeholder="my-awesome-bucket"
-              value={formData.bucketName}
-              onChange={(e) => setFormData({...formData, bucketName: e.target.value})}
-            />
+        {/* Right Side: Form */}
+        <div className="w-full md:w-1/2 p-8 md:p-12 bg-white flex flex-col justify-center">
+          <div className="text-center md:text-left mb-8">
+            <div className="inline-block md:hidden bg-indigo-100 p-3 rounded-full mb-4 text-indigo-600">
+              <Cloud size={24} />
+            </div>
+            <h1 className="text-2xl font-bold text-slate-800">S3 File Manager</h1>
+            <p className="text-slate-500 text-sm mt-1">Enter your bucket credentials to start.</p>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Region</label>
-            <input
-              type="text"
-              required
-              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
-              placeholder="us-east-1"
-              value={formData.region}
-              onChange={(e) => setFormData({...formData, region: e.target.value})}
-            />
-          </div>
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-1.5">Bucket Name</label>
+              <input
+                type="text"
+                required
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all font-medium text-slate-800"
+                placeholder="e.g., my-project-assets"
+                value={formData.bucketName}
+                onChange={(e) => setFormData({...formData, bucketName: e.target.value})}
+              />
+            </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Access Key ID</label>
-            <input
-              type="password"
-              required
-              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
-              placeholder="AKIA..."
-              value={formData.accessKeyId}
-              onChange={(e) => setFormData({...formData, accessKeyId: e.target.value})}
-            />
-          </div>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-1.5">Region</label>
+              <input
+                type="text"
+                required
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all font-medium text-slate-800"
+                placeholder="e.g., us-east-1"
+                value={formData.region}
+                onChange={(e) => setFormData({...formData, region: e.target.value})}
+              />
+            </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Secret Access Key</label>
-            <input
-              type="password"
-              required
-              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
-              placeholder="wJalr..."
-              value={formData.secretAccessKey}
-              onChange={(e) => setFormData({...formData, secretAccessKey: e.target.value})}
-            />
-          </div>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-1.5">Access Key ID</label>
+              <input
+                type="password"
+                required
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all font-mono text-sm"
+                placeholder="AKIA..."
+                value={formData.accessKeyId}
+                onChange={(e) => setFormData({...formData, accessKeyId: e.target.value})}
+              />
+            </div>
 
-          <button
-            type="submit"
-            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg transition-colors shadow-lg shadow-indigo-200"
-          >
-            Connect to Bucket
-          </button>
-        </form>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-1.5">Secret Access Key</label>
+              <input
+                type="password"
+                required
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all font-mono text-sm"
+                placeholder="wJalr..."
+                value={formData.secretAccessKey}
+                onChange={(e) => setFormData({...formData, secretAccessKey: e.target.value})}
+              />
+            </div>
 
-        <div className="bg-slate-50 p-4 border-t border-slate-100 text-xs text-slate-500">
-            <button 
-                onClick={() => setShowCorsHelp(!showCorsHelp)}
-                className="flex items-center gap-1 text-indigo-600 hover:text-indigo-800 font-medium mb-2"
+            <button
+              type="submit"
+              className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition-all shadow-lg shadow-indigo-200 hover:shadow-indigo-300 active:scale-[0.98] mt-4 flex items-center justify-center gap-2"
             >
-                <AlertCircle size={14} /> Connection failing? Check CORS settings.
+              <Cloud size={20} /> Connect Securely
             </button>
-            
-            {showCorsHelp && (
-                <div className="bg-amber-50 border border-amber-200 rounded p-3 text-amber-800">
-                    <p className="mb-2">Go to AWS Console &gt; S3 &gt; Permissions &gt; CORS and paste:</p>
-                    <pre className="bg-white p-2 rounded border border-amber-100 overflow-x-auto text-[10px] font-mono">
-{`[
-    {
-        "AllowedHeaders": ["*"],
-        "AllowedMethods": ["GET", "PUT", "POST", "DELETE", "HEAD"],
-        "AllowedOrigins": ["*"],
-        "ExposeHeaders": []
-    }
-]`}
-                    </pre>
-                </div>
-            )}
-            <p className="mt-2 text-center text-slate-400">Keys are never sent to our servers. They stay in your browser.</p>
+          </form>
+
+          <p className="mt-6 text-center text-xs text-slate-400">
+            Security Note: Your keys are processed locally in your browser and are never sent to our servers.
+          </p>
         </div>
       </div>
     </div>
