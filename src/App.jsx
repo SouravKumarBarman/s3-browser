@@ -7,7 +7,7 @@ import {
   DeleteObjectCommand 
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { Cloud, Folder, File, Upload, ArrowLeft, Download, Trash2, ChevronRight, AlertCircle, LogOut, Info, Copy, Check, FolderPlus, X, Share2, Link, Clock } from 'lucide-react';
+import { Cloud, Folder, File, Upload, ArrowLeft, Download, Trash2, ChevronRight, AlertCircle, LogOut, Info, Copy, Check, FolderPlus, X, Share2, Link, Clock, Eye, Image } from 'lucide-react';
 
 // Destructure hooks from the React namespace to ensure availability
 const { useState, useEffect, useRef } = React;
@@ -212,6 +212,10 @@ const FileManager = ({ s3Client, bucketName, onLogout }) => {
   const [shareUrl, setShareUrl] = useState('');
   const [generatingUrl, setGeneratingUrl] = useState(false);
   const [urlCopied, setUrlCopied] = useState(false);
+  const [showImagePreview, setShowImagePreview] = useState(false);
+  const [previewImage, setPreviewImage] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [loadingPreview, setLoadingPreview] = useState(false);
   
   const fileInputRef = useRef(null);
 
@@ -417,6 +421,44 @@ const FileManager = ({ s3Client, bucketName, onLogout }) => {
     return `${seconds / 86400} day${seconds >= 172800 ? 's' : ''}`;
   };
 
+  const isImageFile = (fileName) => {
+    const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.svg', '.ico'];
+    const lowerName = fileName.toLowerCase();
+    return imageExtensions.some(ext => lowerName.endsWith(ext));
+  };
+
+  const handleImagePreview = async (file) => {
+    setPreviewImage(file);
+    setShowImagePreview(true);
+    setLoadingPreview(true);
+    setPreviewUrl('');
+    
+    try {
+      const command = new GetObjectCommand({
+        Bucket: bucketName,
+        Key: file.key,
+      });
+      
+      // Generate a short-lived presigned URL for preview
+      const url = await getSignedUrl(s3Client, command, {
+        expiresIn: 3600, // 1 hour for viewing
+      });
+      
+      setPreviewUrl(url);
+    } catch (err) {
+      alert(`Failed to load image: ${err.message}`);
+      setShowImagePreview(false);
+    } finally {
+      setLoadingPreview(false);
+    }
+  };
+
+  const closeImagePreview = () => {
+    setShowImagePreview(false);
+    setPreviewImage(null);
+    setPreviewUrl('');
+  };
+
   return (
     <div className="flex flex-col h-screen">
       {/* Header */}
@@ -548,8 +590,8 @@ const FileManager = ({ s3Client, bucketName, onLogout }) => {
                         className="group bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
                     >
                         <div className="flex items-start gap-3 mb-3">
-                            <div className="bg-indigo-50 text-indigo-500 p-2.5 rounded-lg">
-                                <File size={24} />
+                            <div className={`p-2.5 rounded-lg ${isImageFile(file.name) ? 'bg-purple-50 text-purple-500' : 'bg-indigo-50 text-indigo-500'}`}>
+                                {isImageFile(file.name) ? <Image size={24} /> : <File size={24} />}
                             </div>
                             <div className="overflow-hidden w-full">
                                 <h3 className="font-medium text-slate-700 truncate" title={file.name}>
@@ -565,6 +607,14 @@ const FileManager = ({ s3Client, bucketName, onLogout }) => {
                         </div>
                         
                         <div className="flex gap-2 pt-3 border-t border-slate-100 opacity-60 group-hover:opacity-100 transition-opacity">
+                            {isImageFile(file.name) && (
+                                <button 
+                                    onClick={() => handleImagePreview(file)}
+                                    className="flex-1 flex items-center justify-center gap-1 text-xs font-medium text-purple-600 bg-purple-50 hover:bg-purple-100 py-1.5 rounded border border-purple-200 transition-colors"
+                                >
+                                    <Eye size={14} /> View
+                                </button>
+                            )}
                             <button 
                                 onClick={() => handleDownload(file.key, file.name)}
                                 className="flex-1 flex items-center justify-center gap-1 text-xs font-medium text-slate-600 bg-slate-50 hover:bg-slate-100 py-1.5 rounded border border-slate-200 transition-colors"
@@ -791,6 +841,87 @@ const FileManager = ({ s3Client, bucketName, onLogout }) => {
               <button
                 onClick={closeShareModal}
                 className="flex-1 px-4 py-2.5 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-100 transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Image Preview Modal */}
+      {showImagePreview && previewImage && (
+        <div 
+          className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4"
+          onClick={closeImagePreview}
+        >
+          <div 
+            className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 shrink-0">
+              <div className="flex items-center gap-3 overflow-hidden">
+                <div className="bg-purple-100 text-purple-600 p-2 rounded-lg">
+                  <Image size={20} />
+                </div>
+                <div className="overflow-hidden">
+                  <h3 className="font-bold text-slate-800 truncate" title={previewImage.name}>
+                    {previewImage.name}
+                  </h3>
+                  <p className="text-xs text-slate-400">{formatSize(previewImage.size)}</p>
+                </div>
+              </div>
+              <button 
+                onClick={closeImagePreview}
+                className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors text-slate-400 hover:text-slate-600"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            
+            {/* Image Container */}
+            <div className="flex-1 overflow-auto bg-slate-100 flex items-center justify-center p-4 min-h-[300px]">
+              {loadingPreview ? (
+                <div className="flex flex-col items-center gap-3 text-slate-400">
+                  <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-indigo-600"></div>
+                  <p className="text-sm">Loading image...</p>
+                </div>
+              ) : previewUrl ? (
+                <img 
+                  src={previewUrl} 
+                  alt={previewImage.name}
+                  className="max-w-full max-h-[60vh] object-contain rounded-lg shadow-lg"
+                />
+              ) : (
+                <div className="text-slate-400 text-sm">Failed to load image</div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="flex gap-3 px-6 py-4 bg-slate-50 border-t border-slate-200 shrink-0">
+              <button
+                onClick={() => {
+                  handleDownload(previewImage.key, previewImage.name);
+                }}
+                className="flex-1 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium transition-colors flex items-center justify-center gap-2"
+              >
+                <Download size={18} />
+                Download
+              </button>
+              <button
+                onClick={() => {
+                  closeImagePreview();
+                  handleShare(previewImage);
+                }}
+                className="px-4 py-2.5 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-100 transition-colors flex items-center gap-2"
+              >
+                <Share2 size={18} />
+                Share
+              </button>
+              <button
+                onClick={closeImagePreview}
+                className="px-4 py-2.5 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-100 transition-colors"
               >
                 Close
               </button>
