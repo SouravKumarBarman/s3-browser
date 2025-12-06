@@ -6,7 +6,8 @@ import {
   GetObjectCommand, 
   DeleteObjectCommand 
 } from '@aws-sdk/client-s3';
-import { Cloud, Folder, File, Upload, ArrowLeft, Download, Trash2, ChevronRight, AlertCircle, LogOut, Info, Copy, Check, FolderPlus, X } from 'lucide-react';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { Cloud, Folder, File, Upload, ArrowLeft, Download, Trash2, ChevronRight, AlertCircle, LogOut, Info, Copy, Check, FolderPlus, X, Share2, Link, Clock } from 'lucide-react';
 
 // Destructure hooks from the React namespace to ensure availability
 const { useState, useEffect, useRef } = React;
@@ -50,7 +51,7 @@ const App = () => {
 const LoginForm = ({ onConnect }) => {
   const [formData, setFormData] = useState({
     bucketName: '',
-    region: 'us-east-1',
+    region: 'ap-south-1',
     accessKeyId: '',
     secretAccessKey: ''
   });
@@ -205,6 +206,12 @@ const FileManager = ({ s3Client, bucketName, onLogout }) => {
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [creatingFolder, setCreatingFolder] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [shareFile, setShareFile] = useState(null);
+  const [shareDuration, setShareDuration] = useState(3600); // Default 1 hour in seconds
+  const [shareUrl, setShareUrl] = useState('');
+  const [generatingUrl, setGeneratingUrl] = useState(false);
+  const [urlCopied, setUrlCopied] = useState(false);
   
   const fileInputRef = useRef(null);
 
@@ -359,6 +366,55 @@ const FileManager = ({ s3Client, bucketName, onLogout }) => {
     const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  };
+
+  const handleShare = async (file) => {
+    setShareFile(file);
+    setShowShareModal(true);
+    setShareUrl('');
+    setUrlCopied(false);
+  };
+
+  const generatePresignedUrl = async () => {
+    if (!shareFile) return;
+    
+    setGeneratingUrl(true);
+    try {
+      const command = new GetObjectCommand({
+        Bucket: bucketName,
+        Key: shareFile.key,
+      });
+      
+      const url = await getSignedUrl(s3Client, command, {
+        expiresIn: shareDuration,
+      });
+      
+      setShareUrl(url);
+    } catch (err) {
+      alert(`Failed to generate share link: ${err.message}`);
+    } finally {
+      setGeneratingUrl(false);
+    }
+  };
+
+  const copyShareUrl = () => {
+    navigator.clipboard.writeText(shareUrl);
+    setUrlCopied(true);
+    setTimeout(() => setUrlCopied(false), 2000);
+  };
+
+  const closeShareModal = () => {
+    setShowShareModal(false);
+    setShareFile(null);
+    setShareUrl('');
+    setShareDuration(3600);
+    setUrlCopied(false);
+  };
+
+  const formatDuration = (seconds) => {
+    if (seconds < 3600) return `${seconds / 60} minutes`;
+    if (seconds < 86400) return `${seconds / 3600} hour${seconds >= 7200 ? 's' : ''}`;
+    return `${seconds / 86400} day${seconds >= 172800 ? 's' : ''}`;
   };
 
   return (
@@ -516,6 +572,13 @@ const FileManager = ({ s3Client, bucketName, onLogout }) => {
                                 <Download size={14} /> Download
                             </button>
                             <button 
+                                onClick={() => handleShare(file)}
+                                className="px-2.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
+                                title="Share"
+                            >
+                                <Share2 size={16} />
+                            </button>
+                            <button 
                                 onClick={() => handleDelete(file.key)}
                                 className="px-2.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
                                 title="Delete"
@@ -606,6 +669,130 @@ const FileManager = ({ s3Client, bucketName, onLogout }) => {
                     Create Folder
                   </>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Share File Modal */}
+      {showShareModal && shareFile && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+              <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <Share2 size={20} className="text-indigo-600" />
+                Share File
+              </h3>
+              <button 
+                onClick={closeShareModal}
+                className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors text-slate-400 hover:text-slate-600"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            
+            <div className="p-6">
+              {/* File info */}
+              <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg mb-5">
+                <div className="bg-indigo-100 text-indigo-600 p-2 rounded-lg">
+                  <File size={20} />
+                </div>
+                <div className="overflow-hidden">
+                  <p className="font-medium text-slate-700 truncate" title={shareFile.name}>{shareFile.name}</p>
+                  <p className="text-xs text-slate-400">{formatSize(shareFile.size)}</p>
+                </div>
+              </div>
+
+              {/* Duration selector */}
+              <label className="text-sm font-semibold text-slate-700 mb-2 flex items-center gap-2">
+                <Clock size={16} className="text-slate-400" />
+                Link Expiration
+              </label>
+              <select
+                value={shareDuration}
+                onChange={(e) => {
+                  setShareDuration(Number(e.target.value));
+                  setShareUrl(''); // Reset URL when duration changes
+                  setUrlCopied(false);
+                }}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all font-medium text-slate-800 mb-4"
+              >
+                <option value={300}>5 minutes</option>
+                <option value={900}>15 minutes</option>
+                <option value={1800}>30 minutes</option>
+                <option value={3600}>1 hour</option>
+                <option value={7200}>2 hours</option>
+                <option value={21600}>6 hours</option>
+                <option value={43200}>12 hours</option>
+                <option value={86400}>1 day</option>
+                <option value={259200}>3 days</option>
+                <option value={604800}>7 days</option>
+              </select>
+
+              {/* Generate button or URL display */}
+              {!shareUrl ? (
+                <button
+                  onClick={generatePresignedUrl}
+                  disabled={generatingUrl}
+                  className="w-full px-4 py-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                >
+                  {generatingUrl ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />
+                      Generating...
+                    </>
+                  ) : (
+                    <>
+                      <Link size={18} />
+                      Generate Share Link
+                    </>
+                  )}
+                </button>
+              ) : (
+                <div className="space-y-3">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      readOnly
+                      value={shareUrl}
+                      className="w-full px-4 py-2.5 pr-24 bg-slate-50 border border-slate-200 rounded-lg font-mono text-xs text-slate-600 truncate"
+                    />
+                    <button
+                      onClick={copyShareUrl}
+                      className={`absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-1 ${
+                        urlCopied 
+                          ? 'bg-green-100 text-green-700' 
+                          : 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200'
+                      }`}
+                    >
+                      {urlCopied ? (
+                        <>
+                          <Check size={14} />
+                          Copied!
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={14} />
+                          Copy
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-400 flex items-center gap-1">
+                    <Clock size={12} />
+                    This link will expire in {formatDuration(shareDuration)}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-3 px-6 py-4 bg-slate-50 border-t border-slate-200">
+              <button
+                onClick={closeShareModal}
+                className="flex-1 px-4 py-2.5 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-100 transition-colors"
+              >
+                Close
               </button>
             </div>
           </div>
