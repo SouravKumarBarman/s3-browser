@@ -257,10 +257,15 @@ const FileManager = ({ s3Client, bucketName, onLogout }) => {
 
     setUploading(true);
     try {
+      // Convert File to ArrayBuffer for browser compatibility with AWS SDK v3
+      const arrayBuffer = await file.arrayBuffer();
+      const uint8Array = new Uint8Array(arrayBuffer);
+      
       const command = new PutObjectCommand({
         Bucket: bucketName,
         Key: currentPrefix + file.name,
-        Body: file,
+        Body: uint8Array,
+        ContentType: file.type || 'application/octet-stream',
       });
       await s3Client.send(command);
       fetchFiles(currentPrefix); // Refresh
