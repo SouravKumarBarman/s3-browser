@@ -12,9 +12,35 @@ import { Cloud, Folder, File, Upload, ArrowLeft, Download, Trash2, ChevronRight,
 // Destructure hooks from the React namespace to ensure availability
 const { useState, useEffect, useRef } = React;
 
+const STORAGE_KEY = 's3-browser-credentials';
+
 const App = () => {
   const [credentials, setCredentials] = useState(null);
   const [s3Client, setS3Client] = useState(null);
+
+  // Load credentials from localStorage on mount
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        const creds = JSON.parse(stored);
+        if (creds.bucketName && creds.accessKeyId && creds.secretAccessKey && creds.region) {
+          const client = new S3Client({
+            region: creds.region,
+            credentials: {
+              accessKeyId: creds.accessKeyId,
+              secretAccessKey: creds.secretAccessKey,
+            },
+          });
+          setS3Client(client);
+          setCredentials(creds);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load stored credentials:', err);
+      localStorage.removeItem(STORAGE_KEY);
+    }
+  }, []);
 
   const handleConnect = (creds) => {
     const client = new S3Client({
@@ -26,11 +52,15 @@ const App = () => {
     });
     setS3Client(client);
     setCredentials(creds);
+    // Save credentials to localStorage
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(creds));
   };
 
   const handleLogout = () => {
     setS3Client(null);
     setCredentials(null);
+    // Clear credentials from localStorage
+    localStorage.removeItem(STORAGE_KEY);
   };
 
   return (
