@@ -6,7 +6,7 @@ import {
   GetObjectCommand, 
   DeleteObjectCommand 
 } from '@aws-sdk/client-s3';
-import { Cloud, Folder, File, Upload, ArrowLeft, Download, Trash2, ChevronRight, AlertCircle, LogOut, Info, Copy, Check } from 'lucide-react';
+import { Cloud, Folder, File, Upload, ArrowLeft, Download, Trash2, ChevronRight, AlertCircle, LogOut, Info, Copy, Check, FolderPlus, X } from 'lucide-react';
 
 // Destructure hooks from the React namespace to ensure availability
 const { useState, useEffect, useRef } = React;
@@ -202,6 +202,9 @@ const FileManager = ({ s3Client, bucketName, onLogout }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [showCreateFolder, setShowCreateFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [creatingFolder, setCreatingFolder] = useState(false);
   
   const fileInputRef = useRef(null);
 
@@ -323,6 +326,33 @@ const FileManager = ({ s3Client, bucketName, onLogout }) => {
     setCurrentPrefix(newPrefix);
   };
 
+  const handleCreateFolder = async () => {
+    if (!newFolderName.trim()) return;
+    
+    // Sanitize folder name - remove leading/trailing slashes and spaces
+    const sanitizedName = newFolderName.trim().replace(/^\/+|\/+$/g, '');
+    if (!sanitizedName) return;
+
+    setCreatingFolder(true);
+    try {
+      // In S3, folders are created by putting an empty object with a trailing slash
+      const folderKey = currentPrefix + sanitizedName + '/';
+      const command = new PutObjectCommand({
+        Bucket: bucketName,
+        Key: folderKey,
+        Body: new Uint8Array(0), // Empty content
+      });
+      await s3Client.send(command);
+      setShowCreateFolder(false);
+      setNewFolderName('');
+      fetchFiles(currentPrefix); // Refresh
+    } catch (err) {
+      alert(`Failed to create folder: ${err.message}`);
+    } finally {
+      setCreatingFolder(false);
+    }
+  };
+
   const formatSize = (bytes) => {
     if (bytes === 0) return '0 B';
     const k = 1024;
@@ -388,6 +418,13 @@ const FileManager = ({ s3Client, bucketName, onLogout }) => {
         </div>
         
         <div className="flex items-center gap-3">
+            <button 
+                onClick={() => setShowCreateFolder(true)}
+                className="flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg border border-slate-300 shadow-sm transition-all active:scale-95"
+            >
+                <FolderPlus size={18} />
+                <span>New Folder</span>
+            </button>
             <input 
                 type="file" 
                 ref={fileInputRef}
@@ -500,6 +537,80 @@ const FileManager = ({ s3Client, bucketName, onLogout }) => {
             </div>
         )}
       </main>
+
+      {/* Create Folder Modal */}
+      {showCreateFolder && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+              <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <FolderPlus size={20} className="text-indigo-600" />
+                Create New Folder
+              </h3>
+              <button 
+                onClick={() => {
+                  setShowCreateFolder(false);
+                  setNewFolderName('');
+                }}
+                className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors text-slate-400 hover:text-slate-600"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            
+            <div className="p-6">
+              <label className="block text-sm font-semibold text-slate-700 mb-2">
+                Folder Name
+              </label>
+              <input
+                type="text"
+                autoFocus
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all font-medium text-slate-800"
+                placeholder="e.g., my-folder"
+                value={newFolderName}
+                onChange={(e) => setNewFolderName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && newFolderName.trim()) {
+                    handleCreateFolder();
+                  }
+                }}
+              />
+              <p className="text-xs text-slate-400 mt-2">
+                The folder will be created at: <span className="font-mono text-slate-500">s3://{bucketName}/{currentPrefix}{newFolderName || '...'}/</span>
+              </p>
+            </div>
+
+            <div className="flex gap-3 px-6 py-4 bg-slate-50 border-t border-slate-200">
+              <button
+                onClick={() => {
+                  setShowCreateFolder(false);
+                  setNewFolderName('');
+                }}
+                className="flex-1 px-4 py-2.5 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-100 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleCreateFolder}
+                disabled={!newFolderName.trim() || creatingFolder}
+                className="flex-1 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                {creatingFolder ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />
+                    Creating...
+                  </>
+                ) : (
+                  <>
+                    <FolderPlus size={18} />
+                    Create Folder
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
